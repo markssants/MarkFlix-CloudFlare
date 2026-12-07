@@ -1,0 +1,29 @@
+# dependências
+node_modules
+.pnp
+.pnp.js
+
+# build
+.next
+out
+build
+next-env.d.ts
+*.tsbuildinfo
+
+# segredos
+.env
+.env*.local
+
+# logs e sistema
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+*.pem
+
+# vercel
+.vercel
+
+# firebase
+.firebase
+firebase-debug.log
