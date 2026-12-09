@@ -10,7 +10,7 @@ import { ThemeToggle } from "./ThemeToggle";
 const LINKS = [
   { href: "/", label: "Início", active: (p: string) => p === "/" },
   { href: "/categorias", label: "Categorias", active: (p: string) => p.startsWith("/categoria") },
-  { href: "/categoria?slug=todos", label: "Minha lista", active: () => false },
+  { href: "/listas", label: "Minha lista", active: (p: string) => p.startsWith("/listas") },
 ];
 
 export function Navbar() {

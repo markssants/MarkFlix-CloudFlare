@@ -15,6 +15,7 @@ import {
   type TitleInput,
   type TitleStatus,
   type TitleType,
+  type UserList,
 } from "@/types/title";
 
 interface Props {
@@ -24,6 +25,7 @@ interface Props {
   onSave: (data: TitleInput) => Promise<void>;
   /** Títulos já cadastrados, para sugerir gêneros e plataformas usados. */
   titles: Title[];
+  lists?: UserList[];
   /** Valores iniciais para um título novo (ex.: gênero da categoria aberta). */
   preset?: Partial<TitleInput>;
 }
@@ -37,22 +39,22 @@ function usedValues(titles: Title[], key: "genre" | "platform") {
 
 type Errors = Partial<Record<"name" | "year" | "rating" | "posterUrl" | "season" | "episode", string>>;
 
-export function TitleForm({ open, editing, onClose, onSave, titles, preset }: Props) {
+export function TitleForm({ open, editing, onClose, onSave, titles, lists, preset }: Props) {
   return (
     <Modal open={open} title={editing ? "Editar título" : "Novo título"} onClose={onClose} wide>
-      {open && <FormBody key={editing?.id ?? "novo"} editing={editing} onClose={onClose} onSave={onSave} titles={titles} preset={preset} />}
+      {open && <FormBody key={editing?.id ?? "novo"} editing={editing} onClose={onClose} onSave={onSave} titles={titles} lists={lists} preset={preset} />}
     </Modal>
   );
 }
 
-function FormBody({ editing, onClose, onSave, titles, preset }: Omit<Props, "open">) {
+function FormBody({ editing, onClose, onSave, titles, lists = [], preset }: Omit<Props, "open">) {
   const [data, setData] = useState<TitleInput>(() => {
     if (!editing) return { ...emptyTitle(), ...preset };
     const copy: Partial<Title> = { ...editing };
     delete copy.id;
     delete copy.createdAt;
     delete copy.updatedAt;
-    return copy as TitleInput;
+    return { ...(copy as TitleInput), listIds: editing.listIds ?? [] };
   });
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
@@ -176,6 +178,23 @@ function FormBody({ editing, onClose, onSave, titles, preset }: Omit<Props, "ope
       <div className="sm:col-span-2">
         <ChipPicker id="f-platform" label="Plataforma" placeholder="Clique para escolher ou digite uma nova" value={data.platform} onChange={(v) => set("platform", v)} used={usedValues(titles, "platform")} usedLabel="Suas plataformas" suggestions={PLATFORMS} />
       </div>
+
+      {lists.length > 0 && (
+        <fieldset className="sm:col-span-2">
+          <legend className="label">Listas</legend>
+          <div className="flex flex-wrap gap-2">
+            {lists.map((l) => {
+              const on = data.listIds.includes(l.id);
+              return (
+                <label key={l.id} className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-medium transition ${on ? "border-accent bg-accent text-white" : "border-line text-mute hover:border-accent/60 hover:text-ink"}`}>
+                  <input type="checkbox" className="sr-only" checked={on} onChange={() => set("listIds", on ? data.listIds.filter((x) => x !== l.id) : [...data.listIds, l.id])} />
+                  {l.name}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       <div>
         <label htmlFor="f-status" className="label">Status</label>

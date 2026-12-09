@@ -3,14 +3,18 @@ import {
   collection,
   deleteDoc,
   doc,
+  arrayRemove,
+  getDocs,
   onSnapshot,
+  query,
+  where,
   updateDoc,
   writeBatch,
   type DocumentData,
   type Unsubscribe,
 } from "firebase/firestore";
 import { getDb } from "./firebase";
-import type { Priority, Title, TitleInput, TitleStatus, TitleType } from "@/types/title";
+import type { Priority, Title, UserList, TitleInput, TitleStatus, TitleType } from "@/types/title";
 
 const titlesCol = (uid: string) => collection(getDb(), "users", uid, "titles");
 const titleDoc = (uid: string, id: string) => doc(getDb(), "users", uid, "titles", id);
@@ -31,6 +35,7 @@ function fromDoc(id: string, data: DocumentData): Title {
     season: data.season ?? null,
     episode: data.episode ?? null,
     synopsis: data.synopsis ?? "",
+    listIds: Array.isArray(data.listIds) ? data.listIds.filter((x: unknown) => typeof x === "string") : [],
     createdAt: data.createdAt ?? 0,
     updatedAt: data.updatedAt ?? 0,
   };
@@ -66,6 +71,43 @@ export async function markAsWatched(uid: string, id: string, rating: number): Pr
   await updateTitle(uid, id, { status: "assistido", rating });
 }
 
+// ---------- Listas personalizadas ----------
+
+const listsCol = (uid: string) => collection(getDb(), "users", uid, "lists");
+
+export function subscribeLists(uid: string, onData: (lists: UserList[]) => void, onError: (error: unknown) => void): Unsubscribe {
+  return onSnapshot(
+    listsCol(uid),
+    (snap) =>
+      onData(
+        snap.docs
+          .map((d) => ({ id: d.id, name: String(d.data().name ?? ""), createdAt: Number(d.data().createdAt ?? 0) }))
+          .sort((a, b) => a.createdAt - b.createdAt),
+      ),
+    onError,
+  );
+}
+
+export async function addList(uid: string, name: string): Promise<string> {
+  const ref = await addDoc(listsCol(uid), { name: name.trim(), createdAt: Date.now() });
+  return ref.id;
+}
+
+export async function renameList(uid: string, id: string, name: string): Promise<void> {
+  await updateDoc(doc(getDb(), "users", uid, "lists", id), { name: name.trim() });
+}
+
+/** Exclui a lista e a remove dos títulos (os títulos em si não são apagados). */
+export async function deleteList(uid: string, id: string): Promise<void> {
+  const snap = await getDocs(query(titlesCol(uid), where("listIds", "array-contains", id)));
+  if (!snap.empty) {
+    const batch = writeBatch(getDb());
+    snap.docs.forEach((d) => batch.update(d.ref, { listIds: arrayRemove(id) }));
+    await batch.commit();
+  }
+  await deleteDoc(doc(getDb(), "users", uid, "lists", id));
+}
+
 // ---------- Backup ----------
 
 export interface BackupFile {
@@ -85,6 +127,7 @@ export function buildBackup(titles: Title[]): BackupFile {
       delete copy.id;
       delete copy.createdAt;
       delete copy.updatedAt;
+      delete copy.listIds;
       return copy as TitleInput;
     }),
   };
@@ -117,6 +160,7 @@ function sanitize(raw: unknown): TitleInput | null {
     season: num(r.season),
     episode: num(r.episode),
     synopsis: str(r.synopsis),
+    listIds: [],
   };
 }
 

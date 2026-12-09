@@ -7,12 +7,16 @@ import { RatingDialog } from "./RatingDialog";
 import { TitleForm } from "./TitleForm";
 import { useToast } from "./Toast";
 import { firebaseErrorMessage } from "@/lib/firebase-errors";
-import { addTitle, deleteTitle, importBackup, markAsWatched, subscribeTitles, updateTitle } from "@/lib/titles-service";
-import type { Title, TitleInput } from "@/types/title";
+import { addList, addTitle, deleteList, deleteTitle, importBackup, markAsWatched, renameList, subscribeLists, subscribeTitles, updateTitle } from "@/lib/titles-service";
+import type { Title, TitleInput, UserList } from "@/types/title";
 
 interface LibraryContextValue {
   user: User;
   titles: Title[];
+  lists: UserList[];
+  createList: (name: string) => Promise<string>;
+  renameList: (id: string, name: string) => Promise<void>;
+  removeList: (id: string) => Promise<void>;
   loading: boolean;
   loadError: string;
   openNew: () => void;
@@ -35,6 +39,7 @@ export function useLibrary() {
 export function LibraryProvider({ user, children }: { user: User; children: ReactNode }) {
   const toast = useToast();
   const [titles, setTitles] = useState<Title[]>([]);
+  const [lists, setLists] = useState<UserList[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
@@ -57,6 +62,8 @@ export function LibraryProvider({ user, children }: { user: User; children: Reac
       },
     );
   }, [user.uid]);
+
+  useEffect(() => subscribeLists(user.uid, setLists, () => {}), [user.uid]);
 
   const run = async (fn: () => Promise<void>, okMsg: string) => {
     try {
@@ -82,6 +89,19 @@ export function LibraryProvider({ user, children }: { user: User; children: Reac
     setFormOpen(false);
   }
 
+  async function createList(name: string) {
+    try {
+      const id = await addList(user.uid, name);
+      toast("Lista criada.");
+      return id;
+    } catch (e) {
+      toast(firebaseErrorMessage(e), "erro");
+      throw e;
+    }
+  }
+  const renameListFn = (id: string, name: string) => run(() => renameList(user.uid, id, name), "Lista renomeada.");
+  const removeList = (id: string) => run(() => deleteList(user.uid, id), "Lista excluída.");
+
   async function importFile(text: string) {
     try {
       const n = await importBackup(user.uid, text);
@@ -92,12 +112,12 @@ export function LibraryProvider({ user, children }: { user: User; children: Reac
   }
 
   return (
-    <LibraryContext.Provider value={{ user, titles, loading, loadError, openNew, setNewPreset, edit, remove: setToDelete, watch: setToWatch, importFile }}>
+    <LibraryContext.Provider value={{ user, titles, lists, createList, renameList: renameListFn, removeList, loading, loadError, openNew, setNewPreset, edit, remove: setToDelete, watch: setToWatch, importFile }}>
       {children}
 
       <button type="button" onClick={openNew} className="btn-primary fixed bottom-5 right-5 z-30 h-14 w-14 !rounded-full !p-0 text-2xl shadow-xl shadow-black/40 sm:hidden" aria-label="Adicionar título">+</button>
 
-      <TitleForm open={formOpen} editing={editing} onClose={() => setFormOpen(false)} onSave={save} titles={titles} preset={newPreset} />
+      <TitleForm open={formOpen} editing={editing} onClose={() => setFormOpen(false)} onSave={save} titles={titles} lists={lists} preset={newPreset} />
       <ConfirmDialog
         title={toDelete}
         onClose={() => setToDelete(null)}

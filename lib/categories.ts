@@ -1,6 +1,6 @@
-import { STATUS_LABEL, TYPE_LABEL, type Title, type TitleStatus, type TitleType } from "@/types/title";
+import { STATUS_LABEL, TYPE_LABEL, type Title, type TitleStatus, type TitleType, type UserList } from "@/types/title";
 
-export type CategoryKind = "todos" | "tipo" | "status" | "genero" | "plataforma";
+export type CategoryKind = "todos" | "lista" | "tipo" | "status" | "genero" | "plataforma";
 
 export interface Category {
   kind: CategoryKind;
@@ -12,6 +12,7 @@ export interface Category {
 
 export const KIND_LABEL: Record<CategoryKind, string> = {
   todos: "Minha lista",
+  lista: "Lista",
   tipo: "Tipo",
   status: "Status",
   genero: "Gênero",
@@ -20,8 +21,13 @@ export const KIND_LABEL: Record<CategoryKind, string> = {
 
 const href = (kind: CategoryKind, value = "") => (kind === "todos" ? "/categoria?slug=todos" : `/categoria?slug=${kind}/${encodeURIComponent(value)}`);
 
-export function makeCategory(kind: CategoryKind, value = ""): Category | null {
+export function makeCategory(kind: CategoryKind, value = "", lists: UserList[] = []): Category | null {
   switch (kind) {
+    case "lista": {
+      const l = lists.find((x) => x.id === value);
+      if (!l) return null;
+      return { kind, value, label: l.name, href: href(kind, value), match: (t) => t.listIds.includes(value) };
+    }
     case "todos":
       return { kind, value: "", label: "Minha lista completa", href: href(kind), match: () => true };
     case "tipo":
@@ -49,11 +55,11 @@ const safeDecode = (s: string) => {
   }
 };
 
-export function categoryFromSlug(slug: string[] | string | undefined): Category | null {
+export function categoryFromSlug(slug: string[] | string | undefined, lists: UserList[] = []): Category | null {
   const parts = (Array.isArray(slug) ? slug : slug ? [slug] : []).map(safeDecode);
   const [kind, value = ""] = parts;
   if (!kind || parts.length > 2) return null;
-  return makeCategory(kind as CategoryKind, value);
+  return makeCategory(kind as CategoryKind, value, lists);
 }
 
 export interface CategoryGroup {

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { BackupButtons } from "@/components/BackupButtons";
 import { EmptyState } from "@/components/EmptyState";
 import { Filters, applyFilters, defaultFilters, type FilterState } from "@/components/Filters";
 import { useLibrary } from "@/components/LibraryProvider";
+import { ListNameDialog } from "@/components/ListNameDialog";
+import { Modal } from "@/components/Modal";
 import { Spinner } from "@/components/Spinner";
 import { Stats } from "@/components/Stats";
 import { TitleGrid } from "@/components/TitleGrid";
@@ -17,7 +19,9 @@ function CategoryContent() {
   const searchParams = useSearchParams();
   const rawSlug = searchParams.get("slug") ?? "";
   const slug = rawSlug ? rawSlug.split("/").filter(Boolean) : [];
-  const category = categoryFromSlug(slug);
+  const { lists, loading } = useLibrary();
+  const category = categoryFromSlug(slug, lists);
+  if (!category && slug[0] === "lista" && loading) return <div className="flex justify-center py-20"><Spinner /></div>;
   return category ? <CategoryView key={category.href} category={category} /> : <NotFound />;
 }
 
@@ -31,6 +35,7 @@ export default function CategoryPage() {
 
 const HIDE: Record<CategoryKind, ("type" | "status" | "genre" | "platform")[]> = {
   todos: [],
+  lista: [],
   tipo: ["type"],
   status: ["status"],
   genero: ["genre"],
@@ -48,13 +53,18 @@ function presetFor(kind: CategoryKind, value: string): Partial<TitleInput> | und
       return { type: value as TitleType };
     case "status":
       return { status: value as TitleStatus };
+    case "lista":
+      return { listIds: [value] };
     default:
       return undefined;
   }
 }
 
 function CategoryView({ category }: { category: Category }) {
-  const { titles, loading, loadError, openNew, setNewPreset, importFile } = useLibrary();
+  const { titles, loading, loadError, openNew, setNewPreset, importFile, renameList, removeList } = useLibrary();
+  const router = useRouter();
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // Enquanto esta página estiver aberta, todo "+ Adicionar" já vem com a categoria preenchida.
   const { kind, value } = category;
@@ -68,6 +78,7 @@ function CategoryView({ category }: { category: Category }) {
   const visible = useMemo(() => applyFilters(inCategory, filters), [inCategory, filters]);
   const siblings = useMemo(() => buildCategoryGroups(titles).find((g) => g.kind === category.kind)?.items ?? [], [titles, category.kind]);
   const isAll = category.kind === "todos";
+  const isList = category.kind === "lista";
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:py-8">
@@ -76,6 +87,12 @@ function CategoryView({ category }: { category: Category }) {
         <span className="mx-2" aria-hidden>/</span>
         {isAll ? (
           <span className="text-ink">Minha lista</span>
+        ) : isList ? (
+          <>
+            <Link href="/listas" className="hover:text-ink">Minha lista</Link>
+            <span className="mx-2" aria-hidden>/</span>
+            <span className="text-ink">{category.label}</span>
+          </>
         ) : (
           <>
             <Link href="/categorias" className="hover:text-ink">Categorias</Link>
@@ -93,11 +110,13 @@ function CategoryView({ category }: { category: Category }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {isAll && <BackupButtons titles={titles} onImport={importFile} />}
+          {isList && <button type="button" className="btn-ghost" onClick={() => setRenaming(true)}>Renomear</button>}
+          {isList && <button type="button" className="btn-ghost hover:!text-accent" onClick={() => setDeleting(true)}>Excluir lista</button>}
           {!isAll && <button type="button" className="btn-primary" onClick={openNew}>+ Adicionar em {category.label}</button>}
         </div>
       </header>
 
-      {siblings.length > 1 && (
+      {!isList && siblings.length > 1 && (
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {siblings.map(({ category: c, count }) => {
             const active = c.href === category.href;
@@ -115,6 +134,15 @@ function CategoryView({ category }: { category: Category }) {
         </div>
       )}
 
+      <ListNameDialog open={renaming} title="Renomear lista" initial={category.label} onClose={() => setRenaming(false)} onSubmit={async (n) => { await renameList(category.value, n); setRenaming(false); }} />
+      <Modal open={deleting} title="Excluir lista" onClose={() => setDeleting(false)}>
+        <p className="text-mute">Excluir a lista <strong className="text-ink">{category.label}</strong>? Os títulos continuam na sua biblioteca.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={() => setDeleting(false)}>Cancelar</button>
+          <button type="button" className="btn-primary" onClick={async () => { await removeList(category.value).catch(() => {}); setDeleting(false); router.push("/listas"); }}>Excluir</button>
+        </div>
+      </Modal>
+
       {isAll && inCategory.length > 0 && <Stats titles={titles} />}
 
       {loading ? (
@@ -123,8 +151,8 @@ function CategoryView({ category }: { category: Category }) {
         <p className="rounded-2xl border border-accent p-6 text-center text-accent-soft" role="alert">{loadError}</p>
       ) : inCategory.length === 0 ? (
         <EmptyState
-          title={isAll ? "Sua lista está vazia" : "Nada nesta categoria ainda"}
-          text={isAll ? "Adicione o primeiro filme ou série que você quer assistir." : "Quando você cadastrar títulos aqui, eles aparecem nesta página."}
+          title={isAll ? "Sua lista está vazia" : isList ? "Esta lista está vazia" : "Nada nesta categoria ainda"}
+          text={isAll ? "Adicione o primeiro filme ou série que você quer assistir." : isList ? "Adicione títulos aqui ou escolha esta lista ao editar um título." : "Quando você cadastrar títulos aqui, eles aparecem nesta página."}
           action={<button type="button" className="btn-primary" onClick={openNew}>+ Adicionar título</button>}
         />
       ) : (

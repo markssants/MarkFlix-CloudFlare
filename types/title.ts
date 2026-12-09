@@ -16,6 +16,14 @@ export interface TitleInput {
   season: number | null;
   episode: number | null;
   synopsis: string;
+  /** Ids das listas personalizadas às quais o título pertence. */
+  listIds: string[];
+}
+
+export interface UserList {
+  id: string;
+  name: string;
+  createdAt: number;
 }
 
 export interface Title extends TitleInput {
@@ -78,4 +86,5 @@ export const emptyTitle = (): TitleInput => ({
   season: null,
   episode: null,
   synopsis: "",
+  listIds: [],
 });
